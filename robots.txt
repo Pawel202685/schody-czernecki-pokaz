@@ -1,0 +1,3 @@
+# Wersja pokazowa: indeksowanie blokuje znacznik noindex na każdej stronie.
+User-agent: *
+Allow: /
