@@ -2238,6 +2238,9 @@ a.kt-firma-duze:hover { color: var(--akcent); background-size: 100% 1px; }
 .of-tekst .tralki span { position: relative; z-index: 2; display: grid; place-items: center; height: var(--of-podpis); border-top: 1px solid var(--kreska); color: var(--akcent); font: 600 .76rem/1 var(--f-tekst); font-stretch: 110%; letter-spacing: .16em; transition: color .3s; }
 .of-tekst .tralki li:hover span { color: var(--t1); }
 .of-tekst .tralki[data-wzory="12"] { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.of-tekst .tralki[data-wzory="18"] { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+.of-tekst .tralki[data-wzory="18"] li:nth-child(9n+1) { border-left-color: transparent; }
+.of-tekst .tralki[data-wzory="18"] li:nth-child(n+10) { border-top: 1px solid var(--kreska); }
 
 /* przykładowe kolory: próbki */
 .of-tekst .kolory { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 1.2vw, 16px); margin: 1.6em 0 2em; padding: 0; list-style: none; }
@@ -2380,6 +2383,12 @@ a.kt-firma-duze:hover { color: var(--akcent); background-size: 100% 1px; }
   .of-tekst .tralki[data-wzory="12"] li:nth-child(6n+1) { border-left-color: transparent; }
   .of-tekst .tralki[data-wzory="12"] li:nth-child(n+5) { border-top: 0; }
   .of-tekst .tralki[data-wzory="12"] li:nth-child(n+7) { border-top: 1px solid var(--kreska); }
+  /* 18 wzorów: trzy rzędy po 6 */
+  .of-tekst .tralki[data-wzory="18"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .of-tekst .tralki[data-wzory="18"] li:nth-child(4n+1), .of-tekst .tralki[data-wzory="18"] li:nth-child(9n+1) { border-left-color: var(--kreska); }
+  .of-tekst .tralki[data-wzory="18"] li:nth-child(6n+1) { border-left-color: transparent; }
+  .of-tekst .tralki[data-wzory="18"] li:nth-child(n+5) { border-top: 0; }
+  .of-tekst .tralki[data-wzory="18"] li:nth-child(n+7) { border-top: 1px solid var(--kreska); }
   .of-tekst .kolory { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 10px; }
   .of-karta { display: block; padding-block: 30px 24px; }
   .of-karta-wycena { margin-top: 26px; padding-top: 26px; border-top: 1px solid var(--kreska-mocna); }
@@ -2389,12 +2398,17 @@ a.kt-firma-duze:hover { color: var(--akcent); background-size: 100% 1px; }
   .of-por-strzalka { display: none; }
   .of-por p { font-size: .93rem; }
 }
-/* Szersze telefony: 8 wzorów w jednym rzędzie, żeby kafelki nie były za wysokie. */
+/* Szersze telefony: 8 wzorów w jednym rzędzie, 18 w dwóch, żeby kafelki nie były za wysokie. */
 @media (min-width: 460px) and (max-width: 639.98px) {
   .of-tekst .tralki[data-wzory="8"] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .of-tekst .tralki[data-wzory="8"] li:nth-child(4n+1) { border-left-color: var(--kreska); }
   .of-tekst .tralki[data-wzory="8"] li:first-child { border-left-color: transparent; }
   .of-tekst .tralki[data-wzory="8"] li:nth-child(n+5) { border-top: 0; }
+  .of-tekst .tralki[data-wzory="18"] { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+  .of-tekst .tralki[data-wzory="18"] li:nth-child(6n+1) { border-left-color: var(--kreska); }
+  .of-tekst .tralki[data-wzory="18"] li:nth-child(9n+1) { border-left-color: transparent; }
+  .of-tekst .tralki[data-wzory="18"] li:nth-child(n+7) { border-top: 0; }
+  .of-tekst .tralki[data-wzory="18"] li:nth-child(n+10) { border-top: 1px solid var(--kreska); }
 }
 
 @media (prefers-reduced-motion: reduce) {
