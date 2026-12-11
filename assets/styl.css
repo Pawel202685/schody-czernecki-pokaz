@@ -335,7 +335,7 @@ tr > :last-child { padding-right: 0; }
 .dol::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: linear-gradient(90deg, transparent, var(--zloto-ciemne) 20%, var(--zloto-jasne) 50%, var(--zloto-ciemne) 80%, transparent); }
 .dol-gora { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 30px 60px; align-items: center; padding-bottom: clamp(40px, 5vw, 70px); margin-bottom: clamp(40px, 5vw, 70px); border-bottom: 1px solid var(--linia); }
 .dol-logo img { width: min(520px, 100%); height: auto; }
-.dol-siatka { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 40px clamp(24px, 4vw, 64px); }
+.dol-siatka { display: grid; grid-template-columns: minmax(0, 1.25fr) repeat(4, minmax(0, 1fr)); gap: 40px clamp(24px, 3.4vw, 56px); }
 .dol h2 { margin-bottom: 18px; color: var(--zloto); font: 600 var(--t-etykieta)/1.3 var(--f-tekst); font-stretch: 112%; letter-spacing: .22em; text-transform: uppercase; }
 .dol ul { margin: 0; padding: 0; list-style: none; }
 .dol li a { display: inline-block; padding: 5px 0; overflow-wrap: anywhere; }
@@ -347,6 +347,7 @@ tr > :last-child { padding-right: 0; }
 .dol-koniec p { margin: 0; }
 
 @media (max-width: 1180px) {
+  .dol-siatka { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .nav, .gora-tel span { display: none; }
   .hamburger { display: block; }
   .gora-tel { width: 48px; height: 48px; justify-content: center; border: 1px solid var(--linia-mocna); border-radius: var(--r); }
@@ -769,9 +770,11 @@ tr > :last-child { padding-right: 0; }
 /* ================= konfigurator schodów =================
    Po lewej gablota: model, tabliczka z wyborem i cena. Po prawej ustawienia.
    Gablota trzyma się ekranu i kończy nad przyciskiem „Oddzwonimy”, więc na laptopie
-   cały konfigurator mieści się w jednym widoku.
+   cały konfigurator mieści się w jednym widoku. Budżety w --kon-okno-h (496, 428 i 512 px)
+   to nagłówek, tabliczka, karta ceny z rozbiciem w dwóch liniach i drobnym drukiem
+   oraz miejsce na „Oddzwonimy”; zmierzone od 1024 × 768 do 1920 × 1080.
    Na tablecie i telefonie model przykleja się pod górą strony razem z wąskim paskiem ceny. */
-.kon-uklad { --kon-okno-h: clamp(300px, calc(100vh - 448px), 520px); display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(28px, 5vw, 90px); }
+.kon-uklad { --kon-okno-h: clamp(300px, calc(100vh - 496px), 520px); display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(28px, 5vw, 90px); }
 
 /* ---------- gablota ---------- */
 .kon-lewa { position: sticky; top: calc(var(--naglowek-h) + 2px); z-index: 2; align-self: start; display: flex; flex-direction: column; border-radius: var(--r); box-shadow: var(--cien-gleboki); }
@@ -806,11 +809,14 @@ tr > :last-child { padding-right: 0; }
 .kon-pasek { display: none; }
 
 /* Tabliczka z wyborem. */
-.kon-opis { display: grid; grid-template-columns: 1.1fr .78fr .86fr 1.08fr .72fr 1.5fr; margin: 0; border: 1px solid var(--kreska-mocna); border-top: 0; background: #0e0a07; }
-.kon-opis-poz { padding: 11px 16px 12px; border-left: 1px solid var(--kreska); }
+/* Siedem pozycji w jednym rzędzie: kolumny według długości typowych wartości. */
+/* Proporcje kolumn odpowiadają najdłuższym wartościom: „Dywanowe”, „Jesion”, „Grubość”, „40 × 400 cm”,
+   „Bez lakieru”, „Stopnie” i „Podstopnie, LED”. Tabliczka mieści się od 1341 px szerokości okna. */
+.kon-opis { display: grid; grid-template-columns: 1fr .7fr .77fr 1.08fr 1fr .69fr 1.42fr; margin: 0; border: 1px solid var(--kreska-mocna); border-top: 0; background: #0e0a07; }
+.kon-opis-poz { min-width: 0; padding: 11px 8px 12px 10px; border-left: 1px solid var(--kreska); }
 .kon-opis-poz:first-child { border-left: 0; }
-.kon-opis dt { color: var(--t3); font: 600 .64rem/1.3 var(--f-tekst); font-stretch: 112%; letter-spacing: .2em; text-transform: uppercase; }
-.kon-opis dd { margin: 6px 0 0; overflow: hidden; color: var(--t1); font: 480 1.06rem/1.2 var(--f-naglowki); font-variation-settings: "opsz" 40, "SOFT" 0, "WONK" 0; font-variant-numeric: lining-nums; text-overflow: ellipsis; white-space: nowrap; }
+.kon-opis dt { color: var(--t3); font: 600 .6rem/1.3 var(--f-tekst); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.kon-opis dd { margin: 6px 0 0; overflow: hidden; color: var(--t1); font: 480 .92rem/1.2 var(--f-naglowki); font-variation-settings: "opsz" 40, "SOFT" 0, "WONK" 0; font-variant-numeric: lining-nums; text-overflow: ellipsis; white-space: nowrap; }
 .kon-zmiana { animation: kon-wejdz .55s var(--e-wyjscie) both; }
 @keyframes kon-wejdz { from { opacity: 0; transform: translateY(7px); } }
 
@@ -820,12 +826,17 @@ tr > :last-child { padding-right: 0; }
 .kon-cena-etykieta { margin: 0; color: var(--akcent); font: 600 .68rem/1.3 var(--f-tekst); font-stretch: 112%; letter-spacing: .22em; text-transform: uppercase; }
 .kon-suma { margin: 6px 0 8px; font-size: clamp(2.9rem, 4.1vw, 3.7rem); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 .kon-zl { font-size: .46em; letter-spacing: 0; }
+/* „netto” przy cenie: małe kapitaliki jak etykieta nad kwotą, poza złotym gradientem. */
+.kon-netto { margin-left: 10px; color: var(--t2); font: 600 .66rem/1 var(--f-tekst); font-stretch: 112%; letter-spacing: .2em; text-transform: uppercase; }
 .kon-rozbicie { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; color: var(--t2); font-size: .92rem; line-height: 1.45; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 .kon-rozbicie li + li::before { content: "+"; margin: 0 .55em; color: var(--akcent); }
+.kon-objetosc { margin: 3px 0 0; color: var(--t3); font-size: .86rem; line-height: 1.4; font-variant-numeric: lining-nums tabular-nums; }
+.kon-objetosc b { color: var(--t2); font-weight: 500; }
 .kon-cena-akcje { flex: none; display: grid; justify-items: end; gap: 14px; }
 .kon-oddzwon { padding: 0 0 6px; border: 0; background: none; cursor: pointer; font-size: .88rem; }
 .kon-oddzwon:hover svg { transform: none; }
-.kon-uwaga { flex: 1 1 100%; margin: 0; padding-top: 11px; border-top: 1px solid var(--kreska); color: var(--t3); font-size: .82rem; line-height: 1.5; }
+/* Drobny druk pod ceną (prośba z 11.12.2026). */
+.kon-uwaga { flex: 1 1 100%; margin: 0; padding-top: 11px; border-top: 1px solid var(--kreska); color: var(--t3); font-size: .74rem; line-height: 1.45; }
 
 /* ---------- ustawienia ---------- */
 .kon-panel { display: flex; flex-direction: column; justify-content: space-between; gap: 26px; }
@@ -870,24 +881,54 @@ tr > :last-child { padding-right: 0; }
 .kon-seg:last-child .kon-pole--seg { border-radius: 0 var(--r) var(--r) 0; }
 .kon-seg:only-child .kon-pole--seg { border-radius: var(--r); }
 .kon-pole--seg b { font-weight: 600; letter-spacing: .02em; }
-.kon-pole--drewno { gap: 9px; }
-.kon-pole--drewno .kon-probka { width: 22px; height: 22px; flex: none; }
-.kon-pole--gr { flex-direction: column; gap: 3px; }
-.kon-pole--gr small { color: var(--t3); font-size: .78rem; font-variant-numeric: lining-nums tabular-nums; }
-.kon-wejscie:checked + .kon-pole--gr small { color: var(--akcent); }
+/* Cztery rodzaje drewna z cennika: próbka nad nazwą, żeby segmenty zmieściły się obok grubości.
+   Pod dębem jest jego klasa. Treść zaczyna się u góry, więc próbki i nazwy stoją w jednej linii,
+   a kafelki grubości obok mają tę samą wysokość. */
+.kon-para--drewno { grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); }
+.kon-para--drewno .kon-pole--seg { min-height: 74px; }
+.kon-pole--drewno { flex-direction: column; justify-content: flex-start; gap: 4px; }
+.kon-pole--drewno .kon-probka { width: 20px; height: 20px; flex: none; }
+.kon-pole--drewno small { color: var(--t3); font-size: .72rem; line-height: 1; letter-spacing: .01em; }
+.kon-wejscie:checked + .kon-pole--drewno small { color: var(--t2); }
+.kon-pole--gr, .kon-pole--lakier { flex-direction: column; gap: 3px; }
+.kon-pole--gr small, .kon-pole--lakier small { color: var(--t3); font-size: .78rem; font-variant-numeric: lining-nums tabular-nums; }
+.kon-wejscie:checked + .kon-pole--gr small, .kon-wejscie:checked + .kon-pole--lakier small { color: var(--akcent); }
 
 /* Próbka drewna: prawdziwy rysunek słojów, a na nim kolor lakieru. */
 .kon-probka { position: relative; display: block; overflow: hidden; border-radius: 2px; background: var(--kon-barwa, #d9b98c); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
 .kon-probka::before { content: ""; position: absolute; inset: 0; background: url("img/tekstura-dab.webp") 34% 46% / 260px; }
 .kon-probka--jesion::before { background-image: url("img/tekstura-jesion.webp"); background-position: 20% 30%; }
+/* Buk nie ma osobnej tekstury: rysunek słojów jesionu barwimy na kolor buku (tak samo w modelu 3D). */
+.kon-probka--buk { isolation: isolate; }
+.kon-probka--buk::before { background-image: url("img/tekstura-jesion.webp"); background-position: 64% 58%; }
+.kon-probka--buk:not(.kon-probka--barwa) { background: #f0cbb5; }
+.kon-probka--buk:not(.kon-probka--barwa)::before { mix-blend-mode: multiply; }
 .kon-probka--barwa::before { filter: grayscale(1) contrast(1.5) brightness(1.16); mix-blend-mode: multiply; }
 .kon-probka::after { content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(255, 255, 255, .24), rgba(255, 255, 255, 0) 42%, rgba(0, 0, 0, .2)); }
-.kon-kolory-wiersz { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
-.kon-kolory { display: flex; flex: none; gap: 8px; }
-.kon-pole--kolor { width: 50px; height: 50px; padding: 4px; background: none; }
+/* Próbki stoją w jednym rzędzie; w wąskiej kolumnie zwężają się zamiast przechodzić niżej. */
+.kon-kolory { display: flex; gap: 8px; }
+.kon-kolor { flex: 0 1 50px; min-width: 0; transition: opacity .3s; }
+/* Stopnie bez lakieru: próbki bledną i żadna nie wygląda na wybraną. */
+.kon-grupa--bez-lakieru .kon-kolor { opacity: .4; }
+.kon-grupa--bez-lakieru .kon-kolor:hover { opacity: .8; }
+.kon-grupa--bez-lakieru .kon-kolor:focus-within { opacity: 1; }
+.kon-grupa--bez-lakieru .kon-wejscie:checked + .kon-pole--kolor { border-color: var(--kreska); }
+.kon-pole--kolor { width: 100%; height: auto; aspect-ratio: 1; padding: 4px; background: none; }
 .kon-pole--kolor::before, .kon-pole--kolor::after { display: none; }
 .kon-pole--kolor .kon-probka { width: 100%; height: 100%; }
-.kon-kolory-opis { flex: 1 1 190px; max-width: 24em; margin: 0; color: var(--t3); font-size: .84rem; line-height: 1.45; }
+
+/* Wymiar stopnia: długość i szerokość w centymetrach, z przyciskami − i +. */
+.kon-wymiary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 22px; }
+.kon-wymiar { display: grid; grid-template-columns: 42px minmax(0, 1fr) 42px; gap: 6px; }
+.kon-krok.kon-krok--wymiar { width: 42px; height: 58px; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.kon-wymiar-pole { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; height: 58px; padding: 6px 4px; border: 1px solid var(--kreska); border-radius: var(--r); background: linear-gradient(180deg, var(--pow-2), var(--pow)); cursor: text; transition: border-color .3s; }
+.kon-wymiar-pole:hover { border-color: var(--kreska-mocna); }
+.kon-wymiar-pole:focus-within { border-color: var(--akcent); outline: 2px solid var(--zloto-jasne); outline-offset: 3px; }
+.kon-wymiar-nazwa { color: var(--t3); font: 600 .6rem/1.2 var(--f-tekst); font-stretch: 112%; letter-spacing: .18em; text-transform: uppercase; }
+.kon-wymiar-wartosc { display: flex; align-items: baseline; justify-content: center; gap: 4px; color: var(--t3); font-size: .82rem; }
+.kon-wymiar-wejscie { width: 3.3ch; margin: 0; padding: 0; border: 0; background: none; color: var(--t1); font: 600 1.06rem/1.2 var(--f-tekst); font-variant-numeric: lining-nums tabular-nums; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+.kon-wymiar-wejscie::-webkit-inner-spin-button, .kon-wymiar-wejscie::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; appearance: none; }
+.kon-wymiar-wejscie:focus { outline: none; }
 
 /* Liczba stopni: duża liczba, suwak z podziałką i przyciski. */
 .kon-ile { display: grid; grid-template-columns: auto 46px minmax(0, 1fr) 46px; grid-template-areas: "wynik minus suwak plus"; align-items: center; column-gap: 10px; }
@@ -900,7 +941,7 @@ tr > :last-child { padding-right: 0; }
 .kon-krok:hover { border-color: var(--akcent); background: rgba(212, 176, 104, .1); color: var(--zloto-jasne); }
 .kon-krok:disabled { opacity: .35; cursor: default; pointer-events: none; }
 .kon-suwak { --kon-kciuk: 12px; grid-area: suwak; width: 100%; height: 46px; margin: 0; padding: 0; border: 0; -webkit-appearance: none; appearance: none; cursor: pointer;
-  background: repeating-linear-gradient(90deg, var(--kreska-mocna) 0 1px, transparent 1px calc((100% - 1px) / 17)) calc(var(--kon-kciuk) / 2 - .5px) calc(50% + 11px) / calc(100% - var(--kon-kciuk) + 1px) 6px no-repeat; }
+  background: repeating-linear-gradient(90deg, var(--kreska-mocna) 0 1px, transparent 1px calc((100% - 1px) / var(--kon-n, 19))) calc(var(--kon-kciuk) / 2 - .5px) calc(50% + 11px) / calc(100% - var(--kon-kciuk) + 1px) 6px no-repeat; }
 .kon-suwak::-webkit-slider-runnable-track { height: 2px; border-radius: 1px; background: linear-gradient(90deg, var(--zloto-jasne), var(--zloto) calc(var(--kon-kciuk) / 2 + (100% - var(--kon-kciuk)) * var(--kon-u)), var(--kora-2) 0); }
 .kon-suwak::-moz-range-track { height: 2px; border-radius: 1px; background: linear-gradient(90deg, var(--zloto-jasne), var(--zloto) calc(var(--kon-kciuk) / 2 + (100% - var(--kon-kciuk)) * var(--kon-u)), var(--kora-2) 0); }
 .kon-suwak::-webkit-slider-thumb { width: var(--kon-kciuk); height: 28px; margin-top: -13px; border: 0; border-radius: 2px; -webkit-appearance: none; appearance: none; background: var(--grad-zloto); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -1px 0 rgba(0, 0, 0, .25), 0 6px 16px -4px rgba(0, 0, 0, .8), 0 0 0 0 rgba(242, 223, 166, 0); transition: box-shadow .3s, transform .3s var(--e-wyjscie); }
@@ -935,8 +976,8 @@ tr > :last-child { padding-right: 0; }
 .kon-wejscie:checked ~ .kon-znak:not(.kon-ptaszek) { color: var(--zar); }
 
 /* ---------- mniejsze laptopy: bez tabliczki, wyższy model ---------- */
-@media (min-width: 1000px) and (max-width: 1340px), (min-width: 1000px) and (max-height: 760px) {
-  .kon-uklad { --kon-okno-h: clamp(280px, calc(100vh - 386px), 520px); }
+@media (min-width: 1000px) and (max-width: 1340px), (min-width: 1000px) and (max-height: 800px) {
+  .kon-uklad { --kon-okno-h: clamp(280px, calc(100vh - 428px), 520px); }
   .kon-opis { display: none; }
 }
 @media (min-width: 1000px) and (max-height: 760px) {
@@ -953,11 +994,17 @@ tr > :last-child { padding-right: 0; }
   .kon-ile { grid-template-columns: minmax(0, 1fr) 46px 46px; grid-template-areas: "wynik minus plus" "suwak suwak suwak"; row-gap: 2px; }
 }
 @media (min-width: 1000px) and (max-width: 1240px) {
-  .kon-uklad { --kon-okno-h: clamp(280px, calc(100vh - 478px), 520px); }
+  .kon-uklad { --kon-okno-h: clamp(250px, calc(100vh - 512px), 520px); }
   .kon-cena-akcje { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
   .kon-pole--typ { padding-inline: 12px; }
   .kon-para { grid-template-columns: minmax(0, 1fr); }
   .kon-para > .kon-grupa + .kon-grupa { margin-top: 20px; }
+}
+/* Powyżej 1240 i do 1279 px, przy klasycznym pasku przewijania (Windows), czterocyfrowa cena stopnia łamała rozbicie
+   ceny na trzy linie i karta wchodziła pod „Oddzwonimy”. Węższy przycisk zostawia kwocie miejsce na dwie linie.
+   Granica 1240.02px obejmuje też ułamkowe szerokości przy powiększeniu strony (np. 110% przy 1365 px to 1240,9 px). */
+@media (min-width: 1240.02px) and (max-width: 1279px) {
+  .kon-cena-akcje .btn { padding-inline: 22px; }
 }
 
 /* ---------- tablet i telefon: model przyklejony u góry, pod nim ustawienia ---------- */
@@ -977,6 +1024,15 @@ tr > :last-child { padding-right: 0; }
   .kon-opis { order: 3; border-top: 1px solid var(--kreska-mocna); border-radius: var(--r) var(--r) 0 0; }
   .kon-cena { order: 4; }
 }
+/* Tabliczka w trzech kolumnach już od 720 px: przy klasycznym pasku przewijania 7 kolumn
+   ucinało „Bez lakieru”, „Dywanowe” i „Podstopnie, LED” między 701 a 716 px. */
+@media (max-width: 720px) {
+  .kon-opis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kon-opis-poz { padding: 12px 12px 13px; }
+  .kon-opis-poz:nth-child(3n+1) { border-left: 0; }
+  .kon-opis-poz:nth-child(n+4) { border-top: 1px solid var(--kreska); }
+  .kon-opis dd { font-size: 1rem; white-space: normal; }
+}
 @media (max-width: 700px) {
   .kon-okno { top: 60px; height: clamp(214px, 33vh, 300px); }
   .kon-grupa { scroll-margin-top: calc(60px + clamp(214px, 33vh, 300px) + 16px); }
@@ -995,14 +1051,24 @@ tr > :last-child { padding-right: 0; }
   .kon-para > .kon-grupa + .kon-grupa { margin-top: 28px; }
   .kon-dodatki { grid-template-columns: minmax(0, 1fr); }
   .kon-ile-wynik .liczba { font-size: 2.8rem; }
-  .kon-opis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .kon-opis-poz { padding: 12px 12px 13px; }
-  .kon-opis-poz:nth-child(4) { border-left: 0; }
-  .kon-opis-poz:nth-child(n+4) { border-top: 1px solid var(--kreska); }
-  .kon-opis dd { font-size: 1rem; white-space: normal; }
+  .kon-wymiary { column-gap: 12px; }
+  .kon-wymiar { grid-template-columns: 38px minmax(0, 1fr) 38px; gap: 4px; }
+  .kon-krok.kon-krok--wymiar { width: 38px; }
+  .kon-wymiar-nazwa { letter-spacing: .1em; }
   .kon-cena { padding: 20px 18px 18px; }
   .kon-cena-akcje { flex: 1 1 100%; justify-items: center; }
   .kon-cena-akcje .btn { width: 100%; }
+}
+/* Najwęższe telefony: pojedyncze słowa „Podstopnie,” i „Dywanowe” nie mieściły się w kolumnie tabliczki
+   ani w karcie rodzaju, a przy długim stopniu także cena „od 1 154 zł/szt.”. Czcionka maleje razem z ekranem.
+   Blok stoi za blokiem 700 px, bo zmienia jego odstępy i czcionki. */
+@media (max-width: 380px) {
+  .kon-opis-poz { padding-inline: 10px; }
+  .kon-opis dd { font-size: min(.94rem, 4vw); }
+  .kon-typy { gap: 6px; }
+  .kon-pole--typ { padding-inline: 7px; }
+  .kon-typ-nazwa { font-size: min(1.08rem, 4.4vw); }
+  .kon-typ-cena { font-size: min(.76rem, 3.4vw); }
 }
 /* Niski ekran (telefon poziomo): model nie zasłania ustawień. */
 @media (max-width: 999px) and (max-height: 560px) {
@@ -1994,6 +2060,12 @@ a.kt-firma-duze:hover { color: var(--akcent); background-size: 100% 1px; }
 .on-opis .lead { max-width: 28em; color: var(--t1); }
 
 .on-foto { margin: 0; }
+/* Drugi rząd rozdziału o maszynach: na szerokim ekranie zdjęcie po lewej. W kodzie tekst jest
+   pierwszy, więc na telefonie i w czytniku najpierw idzie tekst, potem zdjęcie. */
+.on-uklad--cnc { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); margin-top: clamp(56px, 6.6vw, 104px); }
+.on-uklad--cnc .on-foto { order: -1; }
+.on-cnc-foto { cursor: zoom-in; }
+.on-uklad--cnc .on-rama:hover::after { border-color: rgba(242, 223, 166, .95); }
 .on-rama { position: relative; }
 .on-rama .kadr { aspect-ratio: 4 / 3; box-shadow: var(--cien-gleboki); }
 .on-rama::after { content: ""; position: absolute; inset: 14px; z-index: 2; border: 1px solid rgba(242, 223, 166, .5); border-radius: 1px; pointer-events: none; transition: border-color .4s; }
@@ -2003,9 +2075,13 @@ a.kt-firma-duze:hover { color: var(--akcent); background-size: 100% 1px; }
 /* ---------- deska z tabliczkami maszyn ---------- */
 .on-maszyny { position: relative; margin-top: clamp(56px, 6.6vw, 104px); padding: clamp(26px, 3vw, 44px) clamp(20px, 3.4vw, 52px) clamp(30px, 3.4vw, 50px); border: 1px solid var(--linia); border-radius: var(--r); background: linear-gradient(180deg, rgba(11, 8, 6, .5), rgba(17, 12, 8, .66)), url("img/tekstura-dab-wedzony.webp") center / cover var(--orzech); box-shadow: inset 0 1px 0 rgba(242, 223, 166, .07), var(--cien-gleboki); }
 .on-maszyny .nadtytul { margin-bottom: clamp(22px, 2.6vw, 34px); }
-.on-grupy { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3fr); gap: 26px clamp(18px, 2.6vw, 40px); margin: 0; }
+/* Każda tabliczka zajmuje jedną kolumnę: grupa z dwiema markami zajmuje dwie, z trzema cały rząd.
+   Odstęp między tabliczkami w grupie jest ten sam co między kolumnami, więc oba rzędy się pokrywają. */
+.on-grupy { --on-odstep: clamp(18px, 2.6vw, 40px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px var(--on-odstep); margin: 0; }
+.on-grupa--2 { grid-column: span 2; }
+.on-grupa--3 { grid-column: 1 / -1; }
 .on-grupa dt { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--linia); color: var(--krem-2); font-size: .9rem; line-height: 1.3; }
-.on-grupa dd { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; margin: 0; }
+.on-grupa dd { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--on-odstep); margin: 0; }
 /* Tabliczka: szczotkowany mosiądz, grawerowany napis, dwie śruby. To nie jest przycisk:
    nie reaguje na kursor, ma tylko jeden błysk światła, gdy pojawia się na ekranie. */
 .on-tabliczka { position: relative; display: grid; place-items: center; min-height: 58px; padding: 12px 34px; overflow: hidden; border-radius: 2px; outline: 1px solid rgba(74, 46, 8, .32); outline-offset: -6px; background: linear-gradient(180deg, rgba(255, 255, 255, .3) 0%, rgba(255, 255, 255, 0) 42%, rgba(74, 46, 8, .22) 100%), repeating-linear-gradient(90deg, rgba(255, 255, 255, .07) 0 1px, rgba(120, 84, 22, .06) 1px 3px), var(--grad-zloto); box-shadow: inset 0 1px 0 rgba(255, 248, 220, .8), inset 0 -1px 0 rgba(66, 42, 10, .55), 0 16px 28px -16px rgba(0, 0, 0, .95); color: #2a1c0a; text-align: center; }
@@ -2031,7 +2107,7 @@ a.kt-firma-duze:hover { color: var(--akcent); background-size: 100% 1px; }
 .on-lupa { display: inline-flex; flex: none; align-items: center; gap: 9px; padding: 9px 14px 9px 11px; border: 1px solid rgba(242, 223, 166, .38); border-radius: 2px; background: rgba(11, 8, 6, .62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: var(--krem); font: 600 .7rem/1 var(--f-tekst); font-stretch: 110%; letter-spacing: .16em; text-transform: uppercase; white-space: nowrap; }
 .on-lupa svg { width: 15px; height: 15px; color: var(--zloto-jasne); }
 /* Fokus do środka: rodzic z maską (clip-path) uciąłby obrys rysowany na zewnątrz. */
-.on-chwila-foto:focus-visible, .on-dwa-foto:focus-visible, .on-kolor-foto:focus-visible { outline-offset: -7px; }
+.on-chwila-foto:focus-visible, .on-dwa-foto:focus-visible, .on-kolor-foto:focus-visible, .on-cnc-foto:focus-visible { outline-offset: -7px; }
 
 /* ---------- lakiernia: wstęga z wzornika i próbki kolorów ---------- */
 /* Wstęga to jeden rząd próbek z wzornika (wycinek 10:1, bez opisów producenta farb).
@@ -2115,9 +2191,14 @@ a.kt-firma-duze:hover { color: var(--akcent); background-size: 100% 1px; }
   /* Etykiety mają jeden albo dwa wiersze: wartości pod nimi trzymają wspólną linię. */
   .on-fakt dt { display: flex; align-items: flex-end; min-height: 2.6em; }
   .on-uklad { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .on-uklad--cnc .on-foto { order: 0; }
   .on-opis { padding-top: 0; }
-  .on-grupy { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .on-grupa--3 { grid-column: 1 / -1; }
+}
+/* Wąskie trzy kolumny (tablet pionowo): „MORBIDELLI” mieści się między śrubami dzięki mniejszym marginesom.
+   Blok stoi za regułami bazowymi tabliczki, bo ma tę samą specyficzność. */
+@media (min-width: 761px) and (max-width: 860px) {
+  .on-tabliczka { padding-inline: 25px; }
+  .on-tabliczka b { letter-spacing: .2em; text-indent: .2em; }
 }
 @media (max-width: 760px) {
   .on-chwila-kadr { height: clamp(380px, 105vw, 520px); }
@@ -2136,6 +2217,7 @@ a.kt-firma-duze:hover { color: var(--akcent); background-size: 100% 1px; }
   .on-znacznik::before { width: 9px; height: 9px; margin: 0 -4.5px; box-shadow: 0 0 0 3px rgba(242, 223, 166, .2); }
   /* Tabliczki o naturalnej szerokości, jak szyldy na różnych maszynach. */
   .on-grupy { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .on-grupa--2, .on-grupa--3 { grid-column: auto; }
   .on-grupa dd { display: flex; flex-wrap: wrap; gap: 10px; }
   .on-tabliczka { min-height: 50px; padding: 10px 32px; }
   .on-tabliczka b { font-size: .78rem; letter-spacing: .2em; text-indent: .2em; }
@@ -2418,6 +2500,23 @@ a.kt-firma-duze:hover { color: var(--akcent); background-size: 100% 1px; }
   .js .of-gal-z[data-wejscie]:not(.widac) img { transform: none; }
 }
 
+/* ---------- kafle podstron (np. rodzaje balustrad) ----------
+   Wygląd kafli z szablonu „oferta_lista”; tu tylko liczba kolumn i odstępy. */
+.of-podstrony { padding-block: clamp(54px, 6vw, 92px) 0; }
+.of-podstrony + .of-cialo { padding-top: clamp(64px, 7vw, 104px); }
+.of-podstrony--inne { padding-bottom: clamp(20px, 3vw, 40px); }
+.of-podstrony-wszystkie { margin: clamp(28px, 3.4vw, 44px) 0 0; }
+/* Odstęp między rzędami jako margines, bo row-gap rodzica rozsunąłby też wiersze wewnątrz kafli (subgrid).
+   Podwójna klasa, bo oferta_lista.css (z 4 kolumnami) wczytuje się po tym pliku. */
+@media (min-width: 1000px) {
+  .of-kafle.of-kafle--3, .of-kafle.of-kafle--5 { --of-rzad: clamp(34px, 3.4vw, 48px); grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: calc(-1 * var(--of-rzad)); }
+  .of-kafle--3 li, .of-kafle--5 li { margin-bottom: var(--of-rzad); }
+}
+@media (min-width: 1200px) {
+  .of-kafle.of-kafle--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .of-kafle--5 :is(h2, h3) { font-size: clamp(1.16rem, 1.3vw, 1.32rem); }
+}
+
 /* ===== p-oferta_lista.css ===== */
 /* ================= strona „Oferta” (szablon „oferta_lista”) =================
    Cztery duże kafle ze zdjęciem (stopnie) i cztery mniejsze (balustrady i dodatki).
@@ -2432,12 +2531,13 @@ a.kt-firma-duze:hover { color: var(--akcent); background-size: 100% 1px; }
 .js .of-kafle li[data-wejscie].widac { clip-path: none; }
 .of-kafel { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--r); color: var(--t2); text-decoration: none; }
 .of-kafel-foto img { width: 100%; height: 100%; object-fit: cover; transition: transform 1.8s var(--e-wyjscie); }
-.of-kafel h2 { color: var(--t1); font-size: clamp(1.42rem, 1.9vw, 1.78rem); line-height: 1.1; transition: color .3s; }
+.of-kafel :is(h2, h3) { color: var(--t1); font-size: clamp(1.42rem, 1.9vw, 1.78rem); line-height: 1.1; transition: color .3s; }
 .of-kafel p { margin: 0; line-height: 1.5; }
 .of-kafel-dol { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid var(--kreska-mocna); color: var(--akcent); }
 .of-kafel-dol svg { flex: none; width: 22px; height: 22px; transition: transform .6s var(--e-wyjscie); }
 .of-kafel-cena { color: var(--t2); font-size: .9rem; letter-spacing: .01em; }
 .of-kafel-cena b { margin-inline: 2px; color: var(--zloto-jasne); font: 500 1.36rem/1 var(--f-naglowki); font-variation-settings: "opsz" 60, "SOFT" 0, "WONK" 0; font-variant-numeric: lining-nums; white-space: nowrap; }
+.of-kafel h3 { font-weight: 470; font-variation-settings: "opsz" 144, "SOFT" 0, "WONK" 0; letter-spacing: -.012em; }
 .of-kafel:hover .of-kafel-foto img, .of-kafel:focus-visible .of-kafel-foto img { transform: scale(1.06); }
 .of-kafel:hover .of-kafel-dol svg, .of-kafel:focus-visible .of-kafel-dol svg { transform: translateX(7px); }
 .of-kafel:focus-visible { outline-offset: -4px; }
@@ -2466,10 +2566,10 @@ a.kt-firma-duze:hover { color: var(--akcent); background-size: 100% 1px; }
 .of-kafle--male .of-kafel-foto::after { content: ""; position: absolute; inset: 9px; border: 1px solid rgba(242, 223, 166, .7); border-radius: 1px; opacity: 0; transition: opacity .5s; pointer-events: none; }
 .of-kafle--male .of-kafel:hover .of-kafel-foto::after, .of-kafle--male .of-kafel:focus-visible .of-kafel-foto::after { opacity: 1; }
 .of-kafle--male .of-kafel { overflow: visible; }
-.of-kafle--male h2 { margin-top: 20px; font-size: clamp(1.26rem, 1.6vw, 1.5rem); }
+.of-kafle--male :is(h2, h3) { margin-top: 20px; font-size: clamp(1.26rem, 1.6vw, 1.5rem); }
 .of-kafle--male p { margin-top: 9px; color: var(--t3); font-size: .95rem; }
 .of-kafle--male .of-kafel-dol { margin-top: 16px; padding-top: 13px; border-top-color: var(--kreska); }
-.of-kafle--male .of-kafel:hover h2 { color: var(--akcent); }
+.of-kafle--male .of-kafel:hover :is(h2, h3) { color: var(--akcent); }
 
 @media (max-width: 999px) {
   .of-kafle { --of-rzad: clamp(12px, 1.6vw, 20px); grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: calc(-1 * var(--of-rzad)); }
@@ -2485,7 +2585,7 @@ a.kt-firma-duze:hover { color: var(--akcent); background-size: 100% 1px; }
   .of-kafle--male li, .of-kafle--male .of-kafel { display: block; grid-row: auto; }
   .of-kafle--male .of-kafel { display: grid; grid-template-columns: 108px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 18px; padding: 18px 0; border-bottom: 1px solid var(--kreska); border-radius: 0; }
   .of-kafle--male .of-kafel-foto { grid-row: 1 / span 3; aspect-ratio: 1; align-self: start; }
-  .of-kafle--male h2 { margin-top: 2px; }
+  .of-kafle--male :is(h2, h3) { margin-top: 2px; }
   .of-kafle--male p { margin-top: 6px; font-size: .92rem; }
   .of-kafle--male .of-kafel-dol { align-self: end; margin-top: 10px; padding-top: 10px; }
 }

@@ -384,13 +384,22 @@ if (sekcja && !spokojnie) {
 try {
 /* Konfigurator schodów.
    Stan czytamy z pól wyboru, a z niego liczymy cenę, opis i ustawienia modelu 3D
-   (window.CzerneckiModel, scena „model3d”). Gdy modelu nie ma, zostaje rysunek przekroju. */
+   (window.CzerneckiModel, scena „model3d”). Gdy modelu nie ma, zostaje rysunek przekroju.
+   Stopień kosztuje tyle, ile drewno w nim: m³ drewna razy stawka za m³ klejonki dla wybranego drewna
+   i długości stopnia. Podstopień ma cenę z cennika, zależną od długości. Oświetlenie LED to stała kwota
+   za każdy stopień, a lakierowanie dolicza procent ceny stopni i podstopni. Tak samo liczy scena.py,
+   która wypisuje stan początkowy. */
 const { $, $$, el, clamp, zl, spokojnie } = window.Czernecki;
 const kon = $("[data-kon]");
 const zrodlo = $("[data-kon-cennik]");
+const zrodloKlejonki = $("[data-kon-klejonka]");
 
-if (kon && zrodlo) {
+if (kon && zrodlo && zrodloKlejonki) {
   const cennik = JSON.parse(zrodlo.textContent);
+  /* Cennik klejonki: złote netto za m³ drewna; pierwsza stawka dla stopni do „prog” cm, druga dla dłuższych. */
+  const klejonka = JSON.parse(zrodloKlejonki.textContent);
+  const zrodloDoplat = $("[data-kon-doplaty]");
+  const doplaty = Object.assign({ led: 0, lakier: 0 }, zrodloDoplat ? JSON.parse(zrodloDoplat.textContent) : {});
   const TEMATY = { klasyczne: "Stopnie klasyczne", dywanowe: "Stopnie dywanowe", polkowe: "Stopnie półkowe" };
   const NBSP = String.fromCharCode(160);   // twarda spacja, jak w tekstach z serwera
 
@@ -400,9 +409,19 @@ if (kon && zrodlo) {
   const suwak = $("[data-kon-ile]", kon);
   const podstopnie = $("[data-kon-podstopnie]", kon);
   const led = $("[data-kon-led]", kon);
+  const lakierTak = $('input[name="kon-lakier"][value="tak"]', kon);
+  const lakierNie = $('input[name="kon-lakier"][value="nie"]', kon);
+  const grupaKoloru = $("[data-kon-grupa-koloru]", kon);
+  const opisKolorow = $("[data-kon-kolory-opis]", kon);
+  /* Oba teksty podpowiedzi przychodzą z serwera, bo strona może startować z lakierem albo bez. */
+  const OPIS_KOLOROW = opisKolorow
+    ? { lakier: opisKolorow.dataset.lakier || opisKolorow.textContent, surowe: opisKolorow.dataset.surowe || opisKolorow.textContent }
+    : null;
   const kroki = $$("[data-kon-krok]", kon);
   const sumy = $$("[data-kon-suma]", kon);
   const rozbicie = $("[data-kon-rozbicie]", kon);
+  const pola = { dl: $("[data-kon-dl]", kon), szer: $("[data-kon-szer]", kon) };
+  const zmiany = $$("[data-kon-zmien]", kon);
   const pole = (nazwa) => $(`[data-kon-${nazwa}]`, kon);
   const opis = (nazwa) => $(`[data-kon-o="${nazwa}"]`, kon);
   const MIN = Number(suwak.min);
@@ -410,45 +429,116 @@ if (kon && zrodlo) {
 
   const tysiace = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, NBSP);
   const kwota = (n) => `${tysiace(n)}${NBSP}zł`;
-  /* 2–4 stopnie, 5–21 stopni; wyjątkiem są liczby 12–14. */
-  const forma = (n, kilka, wiele) => (n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? kilka : wiele);
+  /* m³ z trzema miejscami po przecinku. Zaokrąglamy całe dm³, żeby 0,4785 m³ dało 0,479. */
+  const metry = (mm3) => `${(Math.round(mm3 / 1e6) / 1000).toFixed(3).replace(".", ",")}${NBSP}m³`;
+  const cm = (mm) => String(mm / 10).replace(".", ",");
+  /* 1 stopień, 2–4 stopnie, 5–21 stopni; wyjątkiem są liczby 12–14. */
+  const forma = (n, jeden, kilka, wiele) => (n === 1 ? jeden
+    : n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? kilka : wiele);
   const grubosc = (gr) => (gr >= 100 && gr % 10 === 0 ? `${gr / 10}${NBSP}cm` : `${gr}${NBSP}mm`);
   /* Liczba nie odrywa się od jednostki (tak samo robi to generator strony). */
   const sklej = (tekst) => tekst.replace(/(\d) (cm|mm)(?![a-z])/g, `$1${NBSP}$2`).replace(/(^|\s)([aiouwz]) /gi, `$1$2${NBSP}`);
   const wybrane = (nazwa) => $(`input[name="${nazwa}"]:checked`, kon);
 
+  const wariant = (typ, gr) => cennik[typ].warianty.find((w) => w.gr === gr);
+  const dodatek = (typ, id) => cennik[typ].dodatki.find((d) => d.id === id);
+  const podstopien = dodatek("klasyczne", "podstopien");
+
+  /* ---------- wymiar stopnia ----------
+     Pole przyjmuje tylko liczby z zakresu. Podczas pisania nieskończona liczba (np. „1” przed „120”)
+     nie zmienia ceny, a po zatwierdzeniu wartość spoza zakresu dociągamy do granicy.
+     Szerokość, której nikt nie ruszał, przechodzi na standard nowego rodzaju (półkowe mają 29 cm). */
+  const wymiar = { dl: Number(pola.dl.defaultValue), szer: Number(pola.szer.defaultValue) };
+  let szerRuszona = false;
+  let typTeraz = wybrane("kon-typ").value;
+  const czytaj = (klucz, zatwierdz) => {
+    const p = pola[klucz];
+    const min = Number(p.min), max = Number(p.max);
+    const v = Math.round(Number(String(p.value).replace(",", ".")));
+    if (Number.isFinite(v) && String(p.value).trim() !== "") {
+      if (v >= min && v <= max) wymiar[klucz] = v;
+      else if (zatwierdz) wymiar[klucz] = clamp(v, min, max);
+    }
+    if (zatwierdz && p.value !== String(wymiar[klucz])) p.value = String(wymiar[klucz]);
+  };
+  Object.keys(pola).forEach((klucz) => {
+    pola[klucz].addEventListener("input", () => { if (klucz === "szer") szerRuszona = true; czytaj(klucz, false); });
+    pola[klucz].addEventListener("change", () => czytaj(klucz, true));
+  });
+  /* Po odświeżeniu strony przeglądarka może przywrócić wpisane wymiary i wybrany rodzaj stopni.
+     Szerokość inna niż standard tego rodzaju oznacza, że ktoś ją wcześniej zmienił. */
+  czytaj("dl", true);
+  czytaj("szer", true);
+  szerRuszona = wymiar.szer !== cennik[typTeraz].szer;
+
+  /* Objętość drewna w jednym stopniu w mm³. Stopień dywanowy ma też część pionową do wysokości „wys”.
+     Półkowy ma w środku otwór „otwor”, który rośnie razem ze stopniem, bo ścianki wokół niego się nie zmieniają. */
+  const objetosc = (typ, gr, szer, dl) => {
+    const d = cennik[typ];
+    const wys = (d.wys || 0) * 10;
+    let mm3 = dl * 10 * gr * (szer * 10 + Math.max(0, wys - gr));
+    if (d.otwor) {
+      const [ow, og, od] = d.otwor;
+      mm3 -= ow * 10 * Math.max(0, szer - d.szer + og) * 10 * Math.max(0, dl - d.dl + od) * 10;
+    }
+    return mm3;
+  };
+  /* Cena stopnia: m³ drewna razy stawka, w pełnych złotych. „drewno” to klucz z cennika klejonki (np. „dab-b”). */
+  const stawka = (drewno, dl) => klejonka.stawki[drewno][dl > klejonka.prog ? 1 : 0];
+  const cenaStopnia = (typ, gr, drewno, szer, dl) => Math.round(objetosc(typ, gr, szer, dl) * stawka(drewno, dl) / 1e9);
+  const cenaPodstopnia = (drewno, dl) => Math.round(podstopien[drewno] * dl / cennik.klasyczne.dl);
+  const objetoscPodstopnia = (dl) => dl * 10 * podstopien.gr * podstopien.wys * 10;
+  /* Inne rodzaje: własna szerokość standardowa, chyba że ktoś ją zmienił. */
+  const szerDla = (typ, s) => (szerRuszona ? s.szer : cennik[typ].szer);
+
   /* ---------- stan i cena ---------- */
   const stan = () => {
     const typ = wybrane("kon-typ").value;
-    const drewno = wybrane("kon-drewno").value;
+    /* „odmiana” to drewno z cennika (dąb A, dąb B, jesion, buk), a „drewno” to jego gatunek dla modelu i kolorów. */
+    const wybor = wybrane("kon-drewno");
+    const drewno = wybor.dataset.gatunek || wybor.value;
     const kolor = wybrane(`kon-kolor-${drewno}`);
+    /* Bez lakieru drewno ma swój naturalny kolor. Wybrana próbka czeka, aż ktoś wróci do lakieru. */
+    const lakier = !lakierNie || !lakierNie.checked;
     return {
       typ,
       drewno,
-      kolor: { id: kolor.value, nazwa: kolor.dataset.nazwa, barwa: kolor.dataset.barwa || null },
+      odmiana: wybor.value,
+      lakier,
+      kolor: lakier ? { id: kolor.value, nazwa: kolor.dataset.nazwa, barwa: kolor.dataset.barwa || null }
+        : { id: "surowe", nazwa: "Bez lakieru", barwa: null },
       gr: Number(wybrane(`kon-gr-${typ}`).value),
+      dl: wymiar.dl,
+      szer: wymiar.szer,
       ile: clamp(Math.round(Number(suwak.value)) || MIN, MIN, MAX),
       podstopnie: typ === "klasyczne" && podstopnie.checked,
       led: led.checked,
     };
   };
 
-  const wariant = (typ, gr) => cennik[typ].warianty.find((w) => w.gr === gr);
-  const dodatek = (typ, id) => cennik[typ].dodatki.find((d) => d.id === id);
-
-  /* Cena = liczba stopni × cena wariantu; przy klasycznych dochodzi tyle samo podstopni. */
+  /* Cena = liczba stopni × cena stopnia; przy klasycznych dochodzi tyle samo podstopni.
+     LED kosztuje stałą kwotę za każdy stopień, a lakierowanie to procent ceny stopni i podstopni. */
   const wycena = (s) => {
-    const stopien = wariant(s.typ, s.gr)[s.drewno];
-    const podstopien = s.podstopnie ? dodatek(s.typ, "podstopien")[s.drewno] : 0;
-    return { stopien, podstopien, razem: s.ile * stopien + s.ile * podstopien };
+    const stopien = cenaStopnia(s.typ, s.gr, s.odmiana, s.szer, s.dl);
+    const pod = s.podstopnie ? cenaPodstopnia(s.drewno, s.dl) : 0;
+    const mm3 = s.ile * objetosc(s.typ, s.gr, s.szer, s.dl) + (s.podstopnie ? s.ile * objetoscPodstopnia(s.dl) : 0);
+    const drewno = s.ile * stopien + s.ile * pod;
+    const swiatlo = s.led ? s.ile * doplaty.led : 0;
+    const lakier = s.lakier ? Math.round(drewno * doplaty.lakier / 100) : 0;
+    return { stopien, podstopien: pod, led: swiatlo, lakier, razem: drewno + swiatlo + lakier, mm3 };
   };
 
   /* ---------- wypisywanie ---------- */
+  const wjazdy = new WeakMap();
   const wpisz = (e, tekst) => {
     if (!e || e.textContent === tekst) return;
     e.textContent = tekst;
-    /* Zmieniona pozycja na tabliczce wjeżdża od dołu. */
+    /* Zmieniona pozycja na tabliczce wjeżdża od dołu. Przy szybkich zmianach (przytrzymany przycisk) wjazd nie zaczyna
+       się od nowa, dopóki trwa poprzedni (.55 s w scena.css), bo napis ciągle by znikał. */
     if (e.hasAttribute("data-kon-o") && !spokojnie) {
+      const teraz = performance.now();
+      if (teraz - (wjazdy.get(e) || -1e9) < 550) return;
+      wjazdy.set(e, teraz);
       e.classList.remove("kon-zmiana");
       void e.offsetWidth;
       e.classList.add("kon-zmiana");
@@ -492,23 +582,48 @@ if (kon && zrodlo) {
   };
 
   const odswiez = () => {
+    /* Nowy rodzaj stopni: szerokość wraca do jego standardu, jeśli nikt jej nie zmieniał. */
+    const typ = wybrane("kon-typ").value;
+    if (typ !== typTeraz) {
+      typTeraz = typ;
+      if (!szerRuszona) { wymiar.szer = cennik[typ].szer; pola.szer.value = String(wymiar.szer); }
+    }
     const s = stan();
     const c = wycena(s);
     const dane = cennik[s.typ];
+    const w = wariant(s.typ, s.gr);
     const drewno = wybrane("kon-drewno").dataset;
-    const stopni = forma(s.ile, "stopnie", "stopni");
-    const podstopni = forma(s.ile, "podstopnie", "podstopni");
+    const stopni = forma(s.ile, "stopień", "stopnie", "stopni");
+    const podstopni = forma(s.ile, "podstopień", "podstopnie", "podstopni");
+    const standard = s.szer === dane.szer && s.dl === dane.dl;
 
     /* Zestawy zależne od rodzaju stopni i od drewna. */
     $$("[data-kon-typ]", kon).forEach((e) => { e.hidden = e.dataset.konTyp !== s.typ; });
     $$("[data-kon-drewno]", kon).forEach((e) => { e.hidden = e.dataset.konDrewno !== s.drewno; });
     $$("[data-kon-wariant]", kon).forEach((e) => {
-      const [typ, gr] = e.dataset.konWariant.split(":");
-      wpisz(e, kwota(wariant(typ, Number(gr))[s.drewno]));
+      const [t, gr] = e.dataset.konWariant.split(":");
+      wpisz(e, kwota(cenaStopnia(t, Number(gr), s.odmiana, szerDla(t, s), s.dl)));
     });
-    wpisz(pole("wymiar"), sklej(`Stopień ${dane.wymiar}, ${wariant(s.typ, s.gr).opis}`));
-    wpisz(pole("kolor"), `${drewno.nazwa} ${s.kolor.nazwa.toLowerCase()}`);
-    wpisz(pole("cena-podstopnia"), `+${NBSP}${kwota(dodatek("klasyczne", "podstopien")[s.drewno])}/szt.`);
+    $$("[data-kon-od]", kon).forEach((e) => {
+      const t = e.dataset.konOd;
+      const od = Math.min(...cennik[t].warianty.map((x) => cenaStopnia(t, x.gr, s.odmiana, szerDla(t, s), s.dl)));
+      wpisz(e, `od ${kwota(od)}/szt.`);
+    });
+    const wys = dane.wys ? `, wysokość ${dane.wys} cm` : "";
+    wpisz(pole("wymiar"), sklej(`Stopień ${s.szer} × ${s.dl} cm${wys}, ${standard ? w.opis : w.opis.split(", ")[0]}`));
+    wpisz(pole("kolor"), `${drewno.gatunekNazwa || drewno.nazwa} ${s.kolor.nazwa.toLowerCase()}`);
+    /* Bez lakieru próbki bledną; kliknięcie którejś wybiera stopnie lakierowane. */
+    if (grupaKoloru) grupaKoloru.classList.toggle("kon-grupa--bez-lakieru", !s.lakier);
+    if (OPIS_KOLOROW) wpisz(opisKolorow, s.lakier ? OPIS_KOLOROW.lakier : OPIS_KOLOROW.surowe);
+    wpisz(pole("opis-podstopnia"), sklej(`Podstopień ${cm(podstopien.gr)} × ${podstopien.wys} × ${s.dl} cm`));
+    wpisz(pole("cena-podstopnia"), `+${NBSP}${kwota(cenaPodstopnia(s.drewno, s.dl))}/szt.`);
+    $$("[data-kon-objetosc]", kon).forEach((e) => wpisz(e, metry(c.mm3)));
+
+    /* Wymiar stopnia: przyciski gasną na granicach zakresu. */
+    zmiany.forEach((b) => {
+      const p = pola[b.dataset.konZmien];
+      b.disabled = Number(b.dataset.konOIle) < 0 ? wymiar[b.dataset.konZmien] <= Number(p.min) : wymiar[b.dataset.konZmien] >= Number(p.max);
+    });
 
     /* Liczba stopni. */
     if (Number(suwak.value) !== s.ile) suwak.value = String(s.ile);
@@ -522,6 +637,7 @@ if (kon && zrodlo) {
     wpisz(opis("typ"), dane.nazwa);
     wpisz(opis("drewno"), drewno.nazwa);
     wpisz(opis("gr"), grubosc(s.gr));
+    wpisz(opis("wymiar"), `${s.szer} × ${s.dl}${NBSP}cm`);
     wpisz(opis("kolor"), s.kolor.nazwa);
     wpisz(opis("ile"), String(s.ile));
     wpisz(opis("dodatki"), [s.podstopnie && "Podstopnie", s.led && "LED"].filter(Boolean).join(", ") || "brak");
@@ -530,19 +646,25 @@ if (kon && zrodlo) {
     /* Cena i rozbicie. */
     const linie = [`${s.ile}${NBSP}${stopni} × ${kwota(c.stopien)}`];
     if (s.podstopnie) linie.push(`${s.ile}${NBSP}${podstopni} × ${kwota(c.podstopien)}`);
+    if (s.led) linie.push(`LED ${s.ile} × ${kwota(doplaty.led)}`);
+    if (s.lakier) linie.push(`lakierowanie ${kwota(c.lakier)}`);
     if (linie.join("|") !== linieTeraz) {
       linieTeraz = linie.join("|");
       rozbicie.replaceChildren(...linie.map((t) => el("li", {}, t)));
     }
     dolicz(c.razem);
-    wpisz(pole("na-zywo"), `${kwota(c.razem)}: ${s.ile} ${stopni} po ${kwota(c.stopien)}`
-      + (s.podstopnie ? ` i ${s.ile} ${podstopni} po ${kwota(c.podstopien)}.` : "."));
+    wpisz(pole("na-zywo"), `${kwota(c.razem)} netto: ${s.ile} ${stopni} po ${kwota(c.stopien)}`
+      + (s.podstopnie ? ` i${NBSP}${s.ile} ${podstopni} po ${kwota(c.podstopien)}` : "")
+      + (s.led ? `, oświetlenie LED ${kwota(c.led)}` : "")
+      + (s.lakier ? `, lakierowanie ${kwota(c.lakier)}` : ", bez lakieru")
+      + `, razem ${metry(c.mm3)} drewna.`);
 
     /* Model. */
     okno.classList.toggle("kon-okno--led", s.led);
     plotno.setAttribute("aria-label", `Model schodów: ${TEMATY[s.typ].toLowerCase()}, ${drewno.male}, ${grubosc(s.gr)}, `
-      + `${s.ile} ${stopni}, kolor ${s.kolor.nazwa.toLowerCase()}`
-      + (s.podstopnie ? ", z podstopniami" : "") + (s.led ? ", z oświetleniem LED" : "")
+      + `stopień ${s.szer} × ${s.dl}${NBSP}cm, ${s.ile} ${stopni}, `
+      + (s.lakier ? `kolor ${s.kolor.nazwa.toLowerCase()}` : "bez lakieru")
+      + (s.podstopnie ? (s.ile === 1 ? ", z podstopniem" : ", z podstopniami") : "") + (s.led ? ", z oświetleniem LED" : "")
       + (model ? ". Przeciągnij albo użyj strzałek, aby go obrócić." : ""));
     przekaz(s);
     return { s, c };
@@ -554,17 +676,80 @@ if (kon && zrodlo) {
   kroki.forEach((k) => k.addEventListener("click", () => {
     suwak.value = String(clamp(Number(suwak.value) + Number(k.dataset.konKrok), MIN, MAX));
     odswiez();
+    /* Przycisk zgasł na granicy zakresu: fokus przechodzi na suwak, żeby klawiatura nie zgubiła miejsca. */
+    if (k.disabled && document.activeElement !== suwak) suwak.focus({ preventScroll: true });
   }));
+  /* Próbka koloru przy stopniach bez lakieru: kolor daje lakier, więc wybieramy stopnie lakierowane. */
+  $$('input[name^="kon-kolor-"]', kon).forEach((i) => i.addEventListener("click", () => {
+    if (lakierTak && !lakierTak.checked) { lakierTak.checked = true; odswiez(); }
+  }));
+  /* Czy przycisk ma fokus z klawiatury. Przeglądarka bez :focus-visible sprawdza sam fokus;
+     Safari nie daje fokusu klikniętym ani dotkniętym przyciskom, więc tam liczy się tylko klawiatura. */
+  const zKlawiatury = (e) => {
+    try { return e.matches(":focus-visible"); } catch (blad) { return document.activeElement === e; }
+  };
+  /* Jeden krok wymiaru. Na granicy zakresu przycisk gaśnie. Fokus z klawiatury przechodzi wtedy na pole z wymiarem,
+     żeby się nie zgubił: kolejne Enter nic tam nie zmienia (pole nie leży w formularzu). Po kliknięciu, dotknięciu
+     albo przytrzymaniu fokus zostaje na miejscu, bo na telefonie fokus w polu otwiera klawiaturę ekranową. */
+  const krokWymiaru = (b, klawiatura) => {
+    const klucz = b.dataset.konZmien;
+    const p = pola[klucz];
+    if (klucz === "szer") szerRuszona = true;
+    wymiar[klucz] = clamp(wymiar[klucz] + Number(b.dataset.konOIle), Number(p.min), Number(p.max));
+    p.value = String(wymiar[klucz]);
+    odswiez();
+    if (b.disabled && klawiatura && document.activeElement !== p) p.focus({ preventScroll: true });
+  };
+  /* Przytrzymany przycisk powtarza krok, bo stopień może mieć nawet 4 m: pierwszy krok po PRZYTRZYMAJ ms,
+     potem co POWTARZAJ ms. Kliknięcie, które kończy przytrzymanie, nie dolicza już kroku.
+     Kliknięcie z klawiatury (detail 0) zawsze robi krok. */
+  const PRZYTRZYMAJ = 450;
+  const POWTARZAJ = 60;
+  let odliczanie = 0;
+  let powtorka = 0;
+  let przytrzymany = null;
+  const pusc = () => {
+    clearTimeout(odliczanie);
+    clearInterval(powtorka);
+    odliczanie = 0;
+    powtorka = 0;
+  };
+  window.addEventListener("blur", pusc);
+  zmiany.forEach((b) => {
+    b.addEventListener("pointerdown", (z) => {
+      pusc();
+      przytrzymany = null;
+      if (z.button !== 0 || b.disabled) return;
+      odliczanie = setTimeout(() => {
+        odliczanie = 0;
+        if (b.disabled) return;
+        przytrzymany = b;
+        krokWymiaru(b, false);
+        /* Zgaszony przycisk nie dostaje już zdarzeń wskaźnika (pointer-events: none), więc powtórka kończy się sama. */
+        if (!b.disabled) powtorka = setInterval(() => { if (b.disabled) pusc(); else krokWymiaru(b, false); }, POWTARZAJ);
+      }, PRZYTRZYMAJ);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((nazwa) => b.addEventListener(nazwa, pusc));
+    /* Przytrzymanie palcem nie otwiera menu kontekstowego. */
+    b.addEventListener("contextmenu", (z) => { if (odliczanie || przytrzymany === b) z.preventDefault(); });
+    b.addEventListener("click", (z) => {
+      if (przytrzymany === b && z.detail > 0) { przytrzymany = null; return; }
+      krokWymiaru(b, zKlawiatury(b));
+    });
+  });
 
   /* „Zapytaj o te schody”: scena kontaktu wypełnia formularz wyborem z konfiguratora. */
   const zapytaj = pole("zapytaj");
   if (zapytaj) zapytaj.addEventListener("click", () => {
     const { s, c } = odswiez();
     const drewno = wybrane("kon-drewno").dataset;
-    const dodatki = s.typ === "klasyczne" ? (s.podstopnie ? " z podstopniami" : " bez podstopni") : "";
-    const tekst = `${cennik[s.typ].nazwa}, ${drewno.male}, ${grubosc(s.gr)}, `
-      + `${s.ile} ${forma(s.ile, "stopnie", "stopni")}${dodatki}, kolor: ${s.kolor.nazwa}, LED: ${s.led ? "tak" : "nie"}. `
-      + `Cena z konfiguratora: ${zl(c.razem)}`;
+    const jeden = s.ile === 1;
+    const dodatki = s.typ !== "klasyczne" ? ""
+      : s.podstopnie ? (jeden ? " z podstopniem" : " z podstopniami") : (jeden ? " bez podstopnia" : " bez podstopni");
+    const tekst = `${cennik[s.typ].nazwa}, ${drewno.male}, ${grubosc(s.gr)}, stopień ${s.szer} × ${s.dl} cm, `
+      + `${s.ile} ${forma(s.ile, "stopień", "stopnie", "stopni")}${dodatki}, ${metry(c.mm3)} drewna, `
+      + (s.lakier ? `lakierowane, kolor: ${s.kolor.nazwa}` : "bez lakieru")
+      + `, LED: ${s.led ? "tak" : "nie"}. Cena z konfiguratora: ${zl(c.razem)} netto`;
     /* Opis trafia do pola formularza, dlatego zwykłe spacje zamiast twardych. */
     document.dispatchEvent(new CustomEvent("czernecki:zapytanie", {
       detail: { temat: TEMATY[s.typ], opis: tekst.split(NBSP).join(" ") },
@@ -601,7 +786,6 @@ if (kon && zrodlo) {
   podlacz();
   document.addEventListener("DOMContentLoaded", podlacz);
   addEventListener("load", podlacz);
-  addEventListener("pageshow", (z) => { if (z.persisted) odswiez(); });
 }
 
 } catch (blad) { console.error("[s-konfigurator.js]", blad); }
@@ -1038,12 +1222,14 @@ try {
 /* Model schodów do konfiguratora: mały programowy renderer 3D na płótnie 2D.
 
    window.CzerneckiModel.utworz(canvas) -> { ustaw(stan), zniszcz(), widok(opcje) }
-   stan = { typ, drewno, kolor: { id, nazwa, barwa }, gr, ile, podstopnie, led }
+   stan = { typ, drewno, odmiana, kolor: { id, nazwa, barwa }, gr, dl, szer, ile, podstopnie, led, lakier }
+   (dl i szer to długość i szerokość stopnia w centymetrach; lakier: false = surowe drewno;
+   odmiana to drewno z cennika, np. „dab-a”, model jej nie używa)
 
    Jak to działa
    - Rzut równoległy (aksonometria) z obrotem i pochyleniem kamery. Każda ściana jest
      równoległobokiem, więc teksturę drewna nakłada jedno przekształcenie afiniczne.
-   - Osie w milimetrach: x wzdłuż stopnia (0..1000), y w górę, z w głąb biegu.
+   - Osie w milimetrach: x wzdłuż stopnia (0..długość stopnia), y w górę, z w głąb biegu.
    - Kolejność rysowania (algorytm malarza) jest stała i poprawna dla każdego dozwolonego
      kąta: podłoga, ściana, bok płyty biegu, a potem stopnie od dołu do góry. Kamera zawsze
      patrzy z góry i nigdy od tyłu, więc wyższy stopień nie może być zasłonięty przez niższy.
@@ -1054,8 +1240,8 @@ try {
    Skrypt niczego nie robi, dopóki ktoś nie wywoła utworz(). */
 
 const RAD = Math.PI / 180;
-const SZER = 1000;                 // długość stopnia, mm
-const BIEG = 270;                  // głębokość jednego biegu, mm
+const SZER0 = 1000;                // standardowa długość stopnia, mm (konfigurator może ją zmienić)
+const BIEG0 = 270;                 // głębokość jednego biegu przy stopniu szerokim na 30 cm, mm
 const WYS = 175;                   // wysokość jednego stopnia, mm
 const MAKS = 24;                   // największa obsługiwana liczba stopni
 const TEX = 1280;                  // tyle milimetrów drewna mieści tekstura
@@ -1086,10 +1272,12 @@ const TYPY = {
   polkowe: { nosek: 20, bryla: 0, sciana: 1, dywan: 0 },
 };
 /* Średni kolor tekstury (zmierzony) służy, zanim wczyta się obraz, i do wyrównania jasności.
-   Lakier bezbarwny tylko lekko ociepla surowe drewno. */
+   Lakier bezbarwny tylko lekko ociepla surowe drewno. „surowy” to ton drewna bez lakieru. */
 const DREWNA = {
-  dab: { lakier: [250, 240, 224], sredni: [220, 181, 136] },
-  jesion: { lakier: [252, 246, 236], sredni: [236, 219, 197] },
+  dab: { lakier: [250, 240, 224], surowy: [255, 255, 255], sredni: [220, 181, 136] },
+  jesion: { lakier: [252, 246, 236], surowy: [255, 255, 255], sredni: [236, 219, 197] },
+  /* Buk nie ma osobnej tekstury: słoje jesionu mnożymy przez różowawy ton buku. */
+  buk: { lakier: [240, 203, 181], surowy: [245, 216, 205], sredni: [236, 219, 197] },
 };
 const luminancja = (k) => (0.3 * k[0] + 0.59 * k[1] + 0.11 * k[2]) / 255;
 const mieszaj = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
@@ -1234,6 +1422,7 @@ const utworz = (plotno) => {
     dab: tekstura(plotno.dataset.teksturaDab || ""),
     jesion: tekstura(plotno.dataset.teksturaJesion || ""),
   };
+  tekstury.buk = tekstury.jesion;   // buk: słoje jesionu w kolorze buku (DREWNA.buk)
 
   /* ---------- stan ---------- */
   let stan = null;
@@ -1246,12 +1435,14 @@ const utworz = (plotno) => {
   let raf = 0;
   let ostatnia = 0;
 
+  /* Długość stopnia i głębokość biegu: zmienia je konfigurator, a rysunek czyta je w każdej klatce. */
+  let SZER = SZER0, BIEG = BIEG0;
   const p = {
     grubosc: new Plynna(30), nosekW: new Plynna(30), nosek: new Plynna(30),
     bryla: new Plynna(1), sciana: new Plynna(0), dywan: new Plynna(0), podst: new Plynna(1),
-    led: new Plynna(0), mieszanka: new Plynna(1), kolor: new Plynna(0),
+    led: new Plynna(0), mieszanka: new Plynna(1), kolor: new Plynna(0), surowe: new Plynna(0),
     r: new Plynna(255), g: new Plynna(255), b: new Plynna(255),
-    dlug: new Plynna(BIEG * 9), wys: new Plynna(WYS * 9),
+    dlug: new Plynna(BIEG0 * 9), wys: new Plynna(WYS * 9), szer: new Plynna(SZER0), bieg: new Plynna(BIEG0),
   };
   const lista = Object.keys(p).map((k) => p[k]);
   const kroki = Array.from({ length: MAKS }, () => new Plynna(0));
@@ -1296,7 +1487,8 @@ const utworz = (plotno) => {
   [[0, 1], [0.1, 0.8], [0.26, 0.48], [0.5, 0.2], [0.75, 0.06], [1, 0]].forEach(([t, a]) => gZar.addColorStop(t, `rgba(${ZAR}, ${a})`));
 
   /* ---------- materiał drewna ----------
-     Naturalny: tekstura × lekki ton lakieru bezbarwnego.
+     Naturalny: tekstura × lekki ton lakieru bezbarwnego. Bez lakieru (p.surowe): tekstura × ton surowego
+     drewna i lekkie rozjaśnienie, bo matowa powierzchnia ma mniejszy kontrast.
      Barwiony: tekstura sprowadzona do szarości i rozjaśniona do bieli, a potem pomnożona przez barwę.
      Dzięki temu stopnie mają dokładnie kolor próbki z konfiguratora, a słoje zostają widoczne.
      Oba warianty przenikają się w proporcji p.kolor. */
@@ -1314,12 +1506,15 @@ const utworz = (plotno) => {
     const ile = p.kolor.v;
     const ton = [Math.round(p.r.v), Math.round(p.g.v), Math.round(p.b.v)];
     const a = tekstury[drewnoA], b = tekstury[drewnoB];
+    const surowe = p.surowe.v;
     const sredni = mieszaj(DREWNA[drewnoA].sredni, DREWNA[drewnoB].sredni, mieszanka);
-    const lakier = mieszaj(DREWNA[drewnoA].lakier, DREWNA[drewnoB].lakier, mieszanka);
+    const tonA = mieszaj(DREWNA[drewnoA].lakier, DREWNA[drewnoA].surowy, surowe);
+    const tonB = mieszaj(DREWNA[drewnoB].lakier, DREWNA[drewnoB].surowy, surowe);
+    const lakier = mieszaj(tonA, tonB, mieszanka);
     const naturalny = [sredni[0] * lakier[0] / 255, sredni[1] * lakier[1] / 255, sredni[2] * lakier[2] / 255];
     odbicie = 0.42 + 0.58 * luminancja(mieszaj(naturalny, ton, ile));
     km = bok / TEX;
-    const klucz = [bok, drewnoA, drewnoB, mieszanka.toFixed(3), ile.toFixed(3), ton.join(), a.poziomy ? 1 : 0, b.poziomy ? 1 : 0].join("|");
+    const klucz = [bok, drewnoA, drewnoB, mieszanka.toFixed(3), ile.toFixed(3), surowe.toFixed(3), ton.join(), a.poziomy ? 1 : 0, b.poziomy ? 1 : 0].join("|");
     if (klucz === matKlucz) return;
     matKlucz = klucz;
     if (mat.width !== bok) { mat.width = bok; mat.height = bok; rob.width = bok; rob.height = bok; }
@@ -1338,6 +1533,7 @@ const utworz = (plotno) => {
     if (ile < 0.997) {
       mctx.drawImage(rob, 0, 0);
       zalej(mctx, "multiply", rgb(lakier));
+      if (surowe > 0.003) zalej(mctx, "screen", rgb([255, 255, 255], 0.07 * surowe));
     }
     if (ile > 0.003) {
       if (tryb(rctx, "color")) {
@@ -1354,10 +1550,13 @@ const utworz = (plotno) => {
     }
   };
 
-  /* Ściana z drewna w bieżącym układzie. Wycinek tekstury (su, sv, sw, sh) podajemy w milimetrach. */
+  /* Ściana z drewna w bieżącym układzie. Wycinek tekstury (su, sv, sw, sh) podajemy w milimetrach.
+     Wycinek nie wychodzi poza teksturę (TEX = 1280 mm), więc na stopniu dłuższym niż ok. 1,27 m słoje rozciągają się
+     wzdłuż stopnia, przy 4 m około 3 razy. */
   const drewno = (su, sv, sw, sh, cien, alfa) => {
     ctx.globalAlpha = alfa;
-    ctx.drawImage(mat, su * km, sv * km, Math.max(1, sw * km), Math.max(1, sh * km), -bu, -bv, 1 + 2 * bu, 1 + 2 * bv);
+    const w = Math.min(sw, TEX - su), h = Math.min(sh, TEX - sv);
+    ctx.drawImage(mat, su * km, sv * km, Math.max(1, w * km), Math.max(1, h * km), -bu, -bv, 1 + 2 * bu, 1 + 2 * bv);
     if (cien < 0.995) {
       ctx.globalAlpha = alfa * (1 - cien);
       ctx.fillStyle = POLCIEN;
@@ -1372,6 +1571,27 @@ const utworz = (plotno) => {
   /* Miękki cień albo plama światła w bieżącym układzie. */
   const zacien = (alfa) => { ctx.globalAlpha = alfa; ctx.fillStyle = gCien; ctx.fillRect(0, 0, 1, 1); };
   const duszek = (obraz, alfa) => { ctx.globalAlpha = alfa; ctx.drawImage(obraz, 0, 0, 1, 1); };
+  /* Duszek pod całą długością stopnia. Pod stopniem dłuższym niż 1 m miękkie końce mają stałe „brzeg” milimetrów,
+     jak pod stopniem 1 m, i rośnie tylko pełny środek; inaczej pod stopniem 4 m cień słabłby już ponad metr przed
+     końcem. Pod stopniem do 1 m rysujemy zwykły duszek rozciągnięty na całą długość, więc końce są tam krótsze.
+     Kawałki składamy w pomocniczym płótnie na całych pikselach, więc między nimi nie ma szwów. */
+  const dlugie = {};
+  const duszekDlugi = (nazwa, obraz, alfa, dlugosc, brzeg) => {
+    const W = 256;
+    const b = Math.max(1, Math.round(W * brzeg / dlugosc));
+    if (b * 2 >= W) { duszek(obraz, alfa); return; }
+    const pol = obraz.width / 2, h = obraz.height;
+    const d = dlugie[nazwa] || (dlugie[nazwa] = { plotno: plotnoPomocnicze(W, h), b: -1 });
+    if (d.b !== b) {
+      const k = d.plotno.getContext("2d");
+      k.clearRect(0, 0, W, h);
+      k.drawImage(obraz, 0, 0, pol, h, 0, 0, b, h);
+      k.drawImage(obraz, pol - 1, 0, 2, h, b, 0, W - 2 * b, h);
+      k.drawImage(obraz, pol, 0, pol, h, W - b, 0, b, h);
+      d.b = b;
+    }
+    duszek(d.plotno, alfa);
+  };
 
   /* ---------- rysowanie klatki ---------- */
   const rysuj = () => {
@@ -1382,9 +1602,12 @@ const utworz = (plotno) => {
     ctx.clearRect(0, 0, SW, SH);
     if (!stan || SW < 8 || SH < 8) return;
 
+    SZER = p.szer.v;
+    BIEG = p.bieg.v;
     const gr = p.grubosc.v, nosekW = Math.max(gr, p.nosekW.v), nosek = p.nosek.v;
     const bryla = p.bryla.v, sciana = p.sciana.v, dywan = p.dywan.v, podst = p.podst.v, led = p.led.v;
     const przyg = 1 - 0.42 * led;          // przy włączonych LED-ach reszta sceny ciemnieje
+    const polysk = 1 - p.surowe.v;         // surowe drewno nie błyszczy
 
     /* Bieg: sumy narastające rozmiarów stopni. */
     let n = 0, z = 0, y = 0;
@@ -1403,8 +1626,10 @@ const utworz = (plotno) => {
     const katP = (pochyl + 0.7 * kolys * Math.sin(faza / 2300 + 1)) * RAD;
     const so = Math.sin(katO), co = Math.cos(katO), sp = Math.sin(katP), cp = Math.cos(katP);
     const fo = (OBROT0 + obrot) * RAD, fp = pochyl * RAD;
-    const x0 = -PL_DAL * (1 - sciana), x1 = SZER + PL_BLISKO, y1 = p.wys.v + sciana * SC_GORA;
-    const z0 = -PL_PRZOD, z1 = p.dlug.v + PL_TYL;
+    /* Przy składaniu stopnie znikają od góry wolniej, niż maleje docelowy wymiar biegu,
+       więc kadr obejmuje też to, co jeszcze stoi. Inaczej kamera przycina górne stopnie. */
+    const x0 = -PL_DAL * (1 - sciana), x1 = SZER + PL_BLISKO, y1 = Math.max(p.wys.v, wysok) + sciana * SC_GORA;
+    const z0 = -PL_PRZOD, z1 = Math.max(p.dlug.v, dlug) + PL_TYL;
     const bw = (x1 - x0) * Math.abs(Math.cos(fo)) + (z1 - z0) * Math.abs(Math.sin(fo));
     const bh = y1 * Math.cos(fp) + ((z1 - z0) * Math.abs(Math.cos(fo)) + (x1 - x0) * Math.abs(Math.sin(fo))) * Math.sin(fp);
     const mB = clamp(0.065 * SW, 14 * dpr, 60 * dpr);
@@ -1448,11 +1673,11 @@ const utworz = (plotno) => {
     ctx.fillStyle = rgb(POSADZKA, 1 - 0.25 * led);
     ctx.fill();
     if (uklad(-1300, 0, -1250, SZER + 2600, 0, 0, 0, 0, dlug + 2100)) duszek(D.posadzka, 0.2 * (1 - 0.4 * led));
-    if (uklad(-190, 0, -230, SZER + 420, 0, 0, 0, 0, dlug + 520)) duszek(D.styk, lerp(0.42, 0.6, bryla));
-    if (bryla > 0.004 && uklad(-50, 0, -65, SZER + 110, 0, 0, 0, 0, Math.min(dlug, SPOD * BIEG / WYS + 70) + 135)) duszek(D.styk, 0.7 * bryla);
+    if (uklad(-190, 0, -230, SZER + 420, 0, 0, 0, 0, dlug + 520)) duszekDlugi("styk", D.styk, lerp(0.42, 0.6, bryla), SZER + 420, 710);
+    if (bryla > 0.004 && uklad(-50, 0, -65, SZER + 110, 0, 0, 0, 0, Math.min(dlug, SPOD * BIEG / WYS + 70) + 135)) duszekDlugi("stykBliski", D.styk, 0.7 * bryla, SZER + 110, 555);
     if (led > 0.004 && uklad(-60, 0, -330, SZER + 120, 0, 0, 0, 0, 400)) {
       ctx.globalCompositeOperation = "lighter";
-      duszek(D.plama, 0.46 * led * E[0]);
+      duszekDlugi("plama", D.plama, 0.46 * led * E[0], SZER + 120, 560);
     }
     ctx.restore();
     plyta();
@@ -1544,7 +1769,7 @@ const utworz = (plotno) => {
       const gleb = BIEG + nosek;
       const dal = 1 - 0.11 * (n > 1 ? i / (n - 1) : 0);      // dalsze stopnie odrobinę gasną
       const ton = (1 + (los(i, 5) - 0.5) * 0.06) * przyg * dal;
-      const su = 12 + los(i, 1) * (TEX - SZER - 24), sv = 12 + los(i, 2) * (TEX - 640);
+      const su = 12 + los(i, 1) * Math.max(0, TEX - SZER - 24), sv = 12 + los(i, 2) * (TEX - 640);
       const wyzej = i + 1 < n ? E[i + 1] : 0;
 
       /* podstopień: tynk albo drewno; przy dywanowych tekstura biegnie dalej ze stopnia */
@@ -1554,7 +1779,7 @@ const utworz = (plotno) => {
           if (podst < 0.996) gladz(rgb(TYNK, CIEN.przod * przyg * dal), bryla);
           if (podst > 0.004) {
             if (dywan > 0.5) drewno(su, sv + gleb + gr, SZER, WYS - gr, CIEN.przod * ton, bryla * podst);
-            else drewno(12 + los(i, 3) * (TEX - SZER - 24), 12 + los(i, 4) * (TEX - 230), SZER, WYS - gr, CIEN.przod * 0.88 * ton, bryla * podst);
+            else drewno(12 + los(i, 3) * Math.max(0, TEX - SZER - 24), 12 + los(i, 4) * (TEX - 230), SZER, WYS - gr, CIEN.przod * 0.88 * ton, bryla * podst);
           }
           /* cień noska na podstopniu i zaciemnienie przy stopniu poniżej */
           const pod = Math.min(hr, (24 + ns * 1.9) * e);
@@ -1580,7 +1805,7 @@ const utworz = (plotno) => {
       if (uklad(0, yt, zb, SZER, 0, 0, 0, 0, zf - zb)) {
         drewno(su, sv, SZER, gleb, CIEN.gora * ton, 1);
         /* połysk lakieru przy przedniej krawędzi */
-        if (uklad(0, yt, zf, SZER, 0, 0, 0, 0, (zb - zf) * 0.6)) { ctx.globalAlpha = 0.075 * przyg; ctx.fillStyle = gBlask; ctx.fillRect(0, 0, 1, 1); }
+        if (polysk > 0.004 && uklad(0, yt, zf, SZER, 0, 0, 0, 0, (zb - zf) * 0.6)) { ctx.globalAlpha = 0.075 * przyg * polysk; ctx.fillStyle = gBlask; ctx.fillRect(0, 0, 1, 1); }
         /* przy ścianie stopień ciemnieje: widać, że w nią wchodzi */
         if (sciana > 0.004 && uklad(0, yt, zf, 0, 0, zb - zf, 110 * e, 0, 0)) zacien(0.5 * sciana * (1 - 0.5 * led));
         if (wyzej > 0.01) {
@@ -1845,13 +2070,19 @@ const utworz = (plotno) => {
   const ustaw = (nowy) => {
     if (koniec || !nowy) return;
     const pierwszy = !stan;
-    const s = Object.assign({}, stan || { typ: "klasyczne", drewno: "dab", kolor: null, gr: 30, ile: 15, podstopnie: true, led: false }, nowy);
+    const s = Object.assign({}, stan || { typ: "klasyczne", drewno: "dab", kolor: null, gr: 30, dl: 100, szer: 30, ile: 15, podstopnie: true, led: false, lakier: true }, nowy);
     if (!TYPY[s.typ]) s.typ = "klasyczne";
     if (!DREWNA[s.drewno]) s.drewno = "dab";
     s.ile = clamp(Math.round(Number(s.ile) || 15), 1, MAKS);
     const typ = TYPY[s.typ];
     const gr = s.typ === "polkowe" ? clamp(Number(s.gr) >= 60 ? Number(s.gr) : 100, 60, 140) : clamp(Number(s.gr) || 30, 15, 80);
-    const ton = s.kolor ? barwa(s.kolor.barwa) : null;
+    /* Stopnie bez lakieru mają barwę surowego drewna, nawet jeśli w stanie został wybrany kolor. */
+    const ton = s.lakier !== false && s.kolor ? barwa(s.kolor.barwa) : null;
+    /* Stopień szeroki na 30 cm to 270 mm biegu i 30 mm nosa, więc bieg rośnie razem z szerokością. */
+    /* Konfigurator pozwala na stopień do 4 m. */
+    s.dl = clamp(Math.round(Number(s.dl) || 100), 40, 400);
+    s.szer = clamp(Math.round(Number(s.szer) || 30), 20, 50);
+    const bieg = s.szer * 10 - 30;
     const czas = pierwszy || spokojnie ? 0 : CZAS;
 
     p.grubosc.cel(gr, czas);
@@ -1868,8 +2099,14 @@ const utworz = (plotno) => {
       p.r.cel(ton[0], odRazu); p.g.cel(ton[1], odRazu); p.b.cel(ton[2], odRazu);
     }
     p.kolor.cel(ton ? 1 : 0, czas);
-    p.dlug.cel(s.ile * BIEG, czas);
-    p.wys.cel(s.ile * WYS, czas);
+    p.surowe.cel(s.lakier === false ? 1 : 0, czas);
+    /* Wymiary schodów. Cel, który przychodzi w trakcie ruchu (przytrzymany przycisk − / + daje nowy co 60 ms),
+       nie zaczyna ruchu od zera, tylko go kontynuuje; inaczej model stałby w miejscu aż do puszczenia przycisku. */
+    const doCelu = (w, v) => { if (v !== w.b) w.cel(v, czas, 0, w.krok(performance.now()) ? wyjscie : plynnie); };
+    doCelu(p.szer, s.dl * 10);
+    doCelu(p.bieg, bieg);
+    doCelu(p.dlug, s.ile * bieg);
+    doCelu(p.wys, s.ile * WYS);
 
     if (pierwszy) { drewnoA = s.drewno; drewnoB = s.drewno; p.mieszanka.skocz(1); }
     else if (s.drewno !== drewnoB) {
